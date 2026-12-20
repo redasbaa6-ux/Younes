@@ -126,5 +126,145 @@ player.play().catch(()=>alert('تعذر تشغيل هذا الرابط في ال
 
 loadPlaylist();
 </script>
+  
+<!-- Younes IPTV Video Player -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+
+<style>
+#younes-player {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #080808;
+  display: none;
+  flex-direction: column;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+#younes-player video {
+  width: 100%;
+  height: 100%;
+  max-height: 80vh;
+  background: black;
+  object-fit: contain;
+}
+
+#younes-player .player-header {
+  padding: 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #171717;
+}
+
+#younes-player button {
+  background: #e50914;
+  color: white;
+  border: 0;
+  padding: 11px 17px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+#younes-player .player-controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 15px;
+  flex-wrap: wrap;
+}
+</style>
+
+<div id="younes-player">
+  <div class="player-header">
+    <strong id="player-title">Younes IPTV</strong>
+    <button onclick="closeYounesPlayer()">✕ إغلاق</button>
+  </div>
+
+  <video id="younes-video"
+    controls
+    autoplay
+    playsinline>
+  </video>
+
+  <div class="player-controls">
+    <button onclick="toggleYounesFullscreen()">
+      ⛶ ملء الشاشة
+    </button>
+  </div>
+</div>
+
+<script>
+let younesHls = null;
+
+function openYounesPlayer(url, title = "Younes IPTV") {
+  const video = document.getElementById("younes-video");
+
+  if (!url) {
+    alert("رابط الفيديو غير موجود");
+    return;
+  }
+
+  document.getElementById("player-title").textContent = title;
+  document.getElementById("younes-player").style.display = "flex";
+
+  if (younesHls) {
+    younesHls.destroy();
+    younesHls = null;
+  }
+
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+
+  if (url.includes(".m3u8") && Hls.isSupported()) {
+    younesHls = new Hls();
+    younesHls.loadSource(url);
+    younesHls.attachMedia(video);
+
+    younesHls.on(Hls.Events.MANIFEST_PARSED, function() {
+      video.play().catch(() => {});
+    });
+
+    younesHls.on(Hls.Events.ERROR, function(event, data) {
+      if (data.fatal) {
+        console.error("Player error:", data);
+      }
+    });
+
+  } else {
+    video.src = url;
+    video.play().catch(() => {});
+  }
+}
+
+function closeYounesPlayer() {
+  const video = document.getElementById("younes-video");
+
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+
+  if (younesHls) {
+    younesHls.destroy();
+    younesHls = null;
+  }
+
+  document.getElementById("younes-player").style.display = "none";
+}
+
+function toggleYounesFullscreen() {
+  const player = document.getElementById("younes-player");
+
+  if (!document.fullscreenElement) {
+    player.requestFullscreen?.();
+  } else {
+    document.exitFullscreen?.();
+  }
+}
+</script>
+  
 </body>
 </html>
