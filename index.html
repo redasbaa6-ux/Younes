@@ -1,0 +1,160 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Younes TV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b14;color:white;font-family:Arial,sans-serif}
+header{background:#111827;padding:22px;text-align:center;border-bottom:2px solid #e2b532}
+header h1{color:#e2b532;margin:0;font-size:30px}
+header p{color:#aaa}
+main{padding:20px;max-width:600px;margin:auto}
+.card{background:#151c2b;padding:20px;border-radius:15px;margin-bottom:18px}
+input,button,select{width:100%;padding:14px;margin:8px 0;border-radius:9px;border:1px solid #38445a;font-size:16px}
+input{background:#080d19;color:white}
+button{background:#d7a928;color:#111;font-weight:bold;border:0}
+.tabs{display:flex;gap:6px}
+.tabs button{flex:1;font-size:13px;padding:12px 5px}
+.item{padding:14px;background:#192438;border-radius:9px;margin:8px 0;cursor:pointer}
+.item:hover{background:#293957}
+#status{color:#e2b532;text-align:center}
+video{width:100%;background:black;border-radius:12px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>YOUNES TV</h1>
+<p>عالم الترفيه بين يديك</p>
+</header>
+
+<main>
+<div class="card" id="login">
+<h2>تسجيل الدخول</h2>
+<input id="server" placeholder="رابط السيرفر http://example.com:8080">
+<input id="username" placeholder="اسم المستخدم">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="login()">دخول</button>
+<p id="status"></p>
+</div>
+
+<div id="app" class="hidden">
+<div class="card">
+<h3 id="welcome">مرحبا بك في Younes TV</h3>
+<div class="tabs">
+<button onclick="loadContent('live')">مباشر</button>
+<button onclick="loadContent('vod')">أفلام</button>
+<button onclick="loadContent('series')">مسلسلات</button>
+</div>
+</div>
+<div class="card">
+<select id="categories" onchange="loadStreams()">
+<option value="">اختر القسم</option>
+</select>
+<div id="channels"></div>
+</div>
+<div class="card">
+<h3>مشغل الفيديو</h3>
+<video id="player" controls playsinline></video>
+</div>
+<button onclick="logout()">تسجيل الخروج</button>
+</div>
+</main>
+
+<script>
+let base='',user='',pass='',type='live';
+
+async function api(params){
+const url=base+'/player_api.php?username='+encodeURIComponent(user)+
+'&password='+encodeURIComponent(pass)+'&'+params;
+const response=await fetch(url);
+if(!response.ok) throw Error('خطأ في الاتصال بالسيرفر');
+return await response.json();
+}
+
+async function login(){
+base=document.getElementById('server').value.trim().replace(/\/+$/,'');
+user=document.getElementById('username').value.trim();
+pass=document.getElementById('password').value;
+const status=document.getElementById('status');
+if(!base||!user||!pass){status.textContent='يرجى إدخال جميع المعلومات';return}
+status.textContent='جار تسجيل الدخول...';
+try{
+const data=await api('');
+if(!data.user_info||data.user_info.auth!=1)
+throw Error('معلومات الدخول غير صحيحة');
+document.getElementById('login').classList.add('hidden');
+document.getElementById('app').classList.remove('hidden');
+document.getElementById('welcome').textContent='مرحبا '+user;
+loadContent('live');
+}catch(e){status.textContent='تعذر الاتصال: '+e.message+' (قد يمنع السيرفر الاتصال من المتصفح)'}
+}
+
+async function loadContent(t){
+type=t;
+const select=document.getElementById('categories');
+const channels=document.getElementById('channels');
+channels.innerHTML='جار تحميل الأقسام...';
+select.innerHTML='<option value="">كل الأقسام</option>';
+try{
+let action=t==='live'?'get_live_categories':
+t==='vod'?'get_vod_categories':'get_series_categories';
+const cats=await api('action='+action);
+cats.forEach(c=>{
+let option=document.createElement('option');
+option.value=c.category_id;
+option.textContent=c.category_name;
+select.appendChild(option);
+});
+loadStreams();
+}catch(e){channels.textContent='تعذر تحميل الأقسام: '+e.message}
+}
+
+async function loadStreams(){
+const channels=document.getElementById('channels');
+channels.innerHTML='جار تحميل المحتوى...';
+try{
+let action=type==='live'?'get_live_streams':
+type==='vod'?'get_vod_streams':'get_series';
+let id=document.getElementById('categories').value;
+let params='action='+action;
+if(id)params+='&category_id='+encodeURIComponent(id);
+const data=await api(params);
+channels.innerHTML='';
+data.forEach(item=>{
+let div=document.createElement('div');
+div.className='item';
+div.textContent='▶ '+(item.name||'بدون اسم');
+div.onclick=()=>play(item);
+channels.appendChild(div);
+});
+if(!data.length)channels.textContent='لا يوجد محتوى في هذا القسم';
+}catch(e){channels.textContent='خطأ في تحميل المحتوى: '+e.message}
+}
+
+function play(item){
+if(type==='series'){
+alert('سيتم إضافة تفاصيل حلقات المسلسلات في المرحلة القادمة');
+return;
+}
+let folder=type==='live'?'live':'movie';
+let ext=type==='live'?'m3u8':(item.container_extension||'mp4');
+let url=base+'/'+folder+'/'+encodeURIComponent(user)+'/'+
+encodeURIComponent(pass)+'/'+item.stream_id+'.'+ext;
+const player=document.getElementById('player');
+player.src=url;
+player.play().catch(()=>alert('تعذر تشغيل الفيديو. تحقق من دعم السيرفر والمتصفح.'));
+}
+
+function logout(){
+document.getElementById('app').classList.add('hidden');
+document.getElementById('login').classList.remove('hidden');
+document.getElementById('status').textContent='';
+document.getElementById('player').pause();
+}
+</script>
+</body>
+</html>
