@@ -1,7 +1,7 @@
 {
   "name": "Younes IPTV",
   "short_name": "Younes",
-  "description": "Younes IPTV",
+  "description": "Younes IPTV - القنوات والأفلام والمسلسلات",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
