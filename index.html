@@ -1,27 +1,58 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <link rel="manifest" href="./manifest.json">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080f20">
+<link rel="manifest" href="./manifest.json">
 <title>Younes TV</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#080f20;color:white;font-family:Arial}
 header{background:#101d38;padding:20px;text-align:center}
 header h1{color:#27a9ff;margin:0}
-nav{display:flex;justify-content:space-around;padding:15px;background:#111d32}
+nav{display:flex;justify-content:space-around;gap:5px;padding:12px;background:#111d32;flex-wrap:wrap}
 button{background:#087bd0;color:white;border:0;padding:12px;border-radius:8px;cursor:pointer}
 main{padding:15px}
 input{width:100%;padding:13px;margin:8px 0;border-radius:8px;border:1px solid #2678ad;background:#14243e;color:white}
 .section{display:none}
 .section.active{display:block}
-.item{background:#14243e;padding:14px;margin:8px 0;border-radius:8px;cursor:pointer}
-video{width:100%;background:black;border-radius:10px;margin-top:12px}
+.item{background:#14243e;padding:14px;margin:8px 0;border-radius:8px;cursor:pointer;border-right:3px solid #27a9ff}
+.item:active{background:#087bd0}
+.item:hover{background:#1b355a}
+#status{color:#27a9ff}
+
+/* مشغل Younes */
+#younes-player{
+position:fixed;inset:0;z-index:99999;
+background:#080808;display:none;
+flex-direction:column;color:white;
+font-family:Arial;
+}
+.player-header{
+padding:15px;background:#101d38;
+display:flex;justify-content:space-between;
+align-items:center;gap:10px
+}
+.player-header strong{color:#27a9ff}
+#close-player{background:#e50914}
+#younes-video{
+width:100%;height:100%;
+max-height:75vh;background:black;
+object-fit:contain;
+}
+.player-controls{
+display:flex;justify-content:center;
+gap:10px;padding:15px;flex-wrap:wrap;
+}
+.player-controls button{background:#087bd0}
+#player-message{text-align:center;color:#27a9ff;padding:8px}
 </style>
 </head>
+
 <body>
+
 <header>
 <h1>📺 Younes TV</h1>
 <p>عالم الترفيه بين يديك</p>
@@ -35,6 +66,7 @@ video{width:100%;background:black;border-radius:10px;margin-top:12px}
 </nav>
 
 <main>
+
 <section id="live" class="section active">
 <h2>📡 القنوات المباشرة</h2>
 <div id="channels"></div>
@@ -51,220 +83,280 @@ video{width:100%;background:black;border-radius:10px;margin-top:12px}
 </section>
 
 <section id="settings" class="section">
-<h2>إضافة قائمة M3U</h2>
-<input id="playlist" placeholder="ضع رابط M3U هنا">
+<h2>⚙️ إعدادات التطبيق</h2>
+<input id="playlist" placeholder="ضع رابط قائمة M3U هنا">
 <button onclick="savePlaylist()">حفظ القائمة</button>
 <p id="status"></p>
 </section>
 
-<video id="player" controls playsinline></video>
 </main>
 
+<!-- مشغل الفيديو الموحد -->
+
+<div id="younes-player">
+
+<div class="player-header">
+<strong id="player-title">Younes TV</strong>
+<button id="close-player" onclick="closeYounesPlayer()">✕ إغلاق</button>
+</div>
+
+<video id="younes-video"
+controls
+playsinline
+autoplay>
+</video>
+
+<div id="player-message">جاهز للتشغيل</div>
+
+<div class="player-controls">
+<button onclick="toggleYounesFullscreen()">⛶ ملء الشاشة</button>
+<button onclick="closeYounesPlayer()">رجوع للقنوات</button>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+
 <script>
+
 function show(id){
 document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
 document.getElementById(id).classList.add('active');
 }
 
 async function savePlaylist(){
+
 const url=document.getElementById('playlist').value.trim();
-if(!url){alert('أدخل رابط M3U');return;}
-if(!/^https?:\/\//i.test(url)){alert('الرابط غير صحيح');return;}
+
+if(!url){
+alert('أدخل رابط M3U');
+return;
+}
+
+if(!/^https?:\/\//i.test(url)){
+alert('الرابط غير صحيح');
+return;
+}
+
 localStorage.setItem('younes_playlist',url);
-document.getElementById('status').textContent='تم حفظ الرابط بنجاح';
+
+document.getElementById('status').textContent='تم حفظ القائمة';
+
 await loadPlaylist();
 }
 
 async function loadPlaylist(){
+
 const url=localStorage.getItem('younes_playlist');
+
 if(!url)return;
+
 document.getElementById('playlist').value=url;
+
 try{
+
+document.getElementById('status').textContent='جاري تحميل القنوات...';
+
 const response=await fetch(url);
-if(!response.ok)throw new Error();
+
+if(!response.ok)throw new Error('HTTP error');
+
 const text=await response.text();
+
+if(!text.includes('#EXTM3U')){
+throw new Error('Invalid M3U');
+}
+
 const lines=text.split(/\r?\n/);
 let channels=[];
 let current='';
+let group='';
+
 for(const line of lines){
-if(line.startsWith('#EXTINF')){
-current=line.split(',').pop().trim();
-}else if(line.trim()&&!line.startsWith('#')){
-channels.push({name:current||'قناة',url:line.trim()});
+
+const l=line.trim();
+
+if(l.startsWith('#EXTINF')){
+
+current=l.split(',').pop().trim()||'قناة';
+
+const g=l.match(/group-title="([^"]*)"/i);
+group=g?g[1]:'';
+
+}else if(l && !l.startsWith('#')){
+
+channels.push({
+name:current||'قناة',
+group:group,
+url:l
+});
+
 current='';
+group='';
 }
+
 }
+
 render(channels);
+
+document.getElementById('status').textContent=
+'تم تحميل '+channels.length+' قناة';
+
 }catch(e){
-document.getElementById('status').textContent='تعذر تحميل القائمة. تحقق من الرابط أو صلاحية الوصول.';
+
+document.getElementById('status').textContent=
+'تعذر تحميل القائمة. تحقق من الرابط أو CORS.';
+
 }
+
 }
 
 function render(items){
+
 const live=document.getElementById('channels');
 const movies=document.getElementById('movieList');
 const series=document.getElementById('seriesList');
-live.innerHTML='';movies.innerHTML='';series.innerHTML='';
+
+live.innerHTML='';
+movies.innerHTML='';
+series.innerHTML='';
+
 items.forEach(item=>{
-const name=item.name.toLowerCase();
+
+const search=(item.name+' '+item.group).toLowerCase();
+
 let target=live;
-if(name.includes('movie')||name.includes('film'))target=movies;
-if(name.includes('series'))target=series;
-const el=document.createElement('div');
-el.className='item';
-el.textContent='▶ '+item.name;
-el.onclick=()=>play(item.url);
-target.appendChild(el);
-});
+
+if(/movie|film|vod|أفلام|فيلم/i.test(search)){
+target=movies;
 }
 
-function play(url){
-const player=document.getElementById('player');
-player.src=url;
-player.play().catch(()=>alert('تعذر تشغيل هذا الرابط في المتصفح.'));
+if(/series|مسلسل|مسلسلات/i.test(search)){
+target=series;
+}
+
+const el=document.createElement('div');
+
+el.className='item';
+el.textContent='▶ '+item.name;
+
+el.onclick=()=>openYounesPlayer(item.url,item.name);
+
+target.appendChild(el);
+
+});
+
+}
+
+// مشغل Younes IPTV
+
+let younesHls=null;
+
+function openYounesPlayer(url,title='Younes TV'){
+
+const video=document.getElementById('younes-video');
+const player=document.getElementById('younes-player');
+const message=document.getElementById('player-message');
+
+if(!url){
+alert('رابط القناة غير موجود');
+return;
+}
+
+closeYounesMedia();
+
+document.getElementById('player-title').textContent=title;
+player.style.display='flex';
+message.textContent='جاري تشغيل القناة...';
+
+const isHLS=/\.m3u8($|[?#])/i.test(url);
+
+if(isHLS && window.Hls && Hls.isSupported()){
+
+younesHls=new Hls();
+
+younesHls.loadSource(url);
+younesHls.attachMedia(video);
+
+younesHls.on(Hls.Events.MANIFEST_PARSED,()=>{
+video.play().catch(()=>{});
+message.textContent='تم تحميل القناة';
+});
+
+younesHls.on(Hls.Events.ERROR,(event,data)=>{
+
+if(data.fatal){
+message.textContent='تعذر تشغيل البث. تحقق من الرابط.';
+}
+
+});
+
+}else{
+
+video.src=url;
+
+video.play().catch(()=>{
+message.textContent='تعذر التشغيل. تحقق من صيغة الرابط.';
+});
+
+}
+
+video.onplaying=()=>{
+message.textContent='يعمل الآن';
+};
+
+video.onerror=()=>{
+message.textContent='خطأ في تشغيل القناة أو رابط البث';
+};
+
+}
+
+function closeYounesMedia(){
+
+const video=document.getElementById('younes-video');
+
+video.pause();
+video.removeAttribute('src');
+video.load();
+
+if(younesHls){
+younesHls.destroy();
+younesHls=null;
+}
+
+}
+
+function closeYounesPlayer(){
+
+closeYounesMedia();
+
+document.getElementById('younes-player').style.display='none';
+
+}
+
+function toggleYounesFullscreen(){
+
+const player=document.getElementById('younes-player');
+
+if(!document.fullscreenElement){
+
+if(player.requestFullscreen){
+player.requestFullscreen();
+}else if(document.getElementById('younes-video').webkitEnterFullscreen){
+document.getElementById('younes-video').webkitEnterFullscreen();
+}
+
+}else{
+
+document.exitFullscreen?.();
+
+}
+
 }
 
 loadPlaylist();
+
 </script>
-  
-<!-- Younes IPTV Video Player -->
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 
-<style>
-#younes-player {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  background: #080808;
-  display: none;
-  flex-direction: column;
-  color: white;
-  font-family: Arial, sans-serif;
-}
-
-#younes-player video {
-  width: 100%;
-  height: 100%;
-  max-height: 80vh;
-  background: black;
-  object-fit: contain;
-}
-
-#younes-player .player-header {
-  padding: 15px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #171717;
-}
-
-#younes-player button {
-  background: #e50914;
-  color: white;
-  border: 0;
-  padding: 11px 17px;
-  border-radius: 7px;
-  cursor: pointer;
-  font-size: 15px;
-}
-
-#younes-player .player-controls {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  padding: 15px;
-  flex-wrap: wrap;
-}
-</style>
-
-<div id="younes-player">
-  <div class="player-header">
-    <strong id="player-title">Younes IPTV</strong>
-    <button onclick="closeYounesPlayer()">✕ إغلاق</button>
-  </div>
-
-  <video id="younes-video"
-    controls
-    autoplay
-    playsinline>
-  </video>
-
-  <div class="player-controls">
-    <button onclick="toggleYounesFullscreen()">
-      ⛶ ملء الشاشة
-    </button>
-  </div>
-</div>
-
-<script>
-let younesHls = null;
-
-function openYounesPlayer(url, title = "Younes IPTV") {
-  const video = document.getElementById("younes-video");
-
-  if (!url) {
-    alert("رابط الفيديو غير موجود");
-    return;
-  }
-
-  document.getElementById("player-title").textContent = title;
-  document.getElementById("younes-player").style.display = "flex";
-
-  if (younesHls) {
-    younesHls.destroy();
-    younesHls = null;
-  }
-
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-
-  if (url.includes(".m3u8") && Hls.isSupported()) {
-    younesHls = new Hls();
-    younesHls.loadSource(url);
-    younesHls.attachMedia(video);
-
-    younesHls.on(Hls.Events.MANIFEST_PARSED, function() {
-      video.play().catch(() => {});
-    });
-
-    younesHls.on(Hls.Events.ERROR, function(event, data) {
-      if (data.fatal) {
-        console.error("Player error:", data);
-      }
-    });
-
-  } else {
-    video.src = url;
-    video.play().catch(() => {});
-  }
-}
-
-function closeYounesPlayer() {
-  const video = document.getElementById("younes-video");
-
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-
-  if (younesHls) {
-    younesHls.destroy();
-    younesHls = null;
-  }
-
-  document.getElementById("younes-player").style.display = "none";
-}
-
-function toggleYounesFullscreen() {
-  const player = document.getElementById("younes-player");
-
-  if (!document.fullscreenElement) {
-    player.requestFullscreen?.();
-  } else {
-    document.exitFullscreen?.();
-  }
-}
-</script>
-  
 </body>
 </html>
